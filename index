@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบเช็คชื่อนักเรียนอัจฉริยะ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        /* Dynamic Theme Color */
+        :root { --theme-color: #4f46e5; }
+        .bg-theme { background-color: var(--theme-color); }
+        .text-theme { color: var(--theme-color); }
+        .border-theme { border-color: var(--theme-color); }
+        .card-hover { transition: all 0.3s ease; }
+        .card-hover:hover { transform: translateY(-5px); box-shadow: 0 10px 20px rgba(0,0,0,0.1); }
+        .fade-in { animation: fadeIn 0.5s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans">
+
+    <!-- Login Screen -->
+    <div id="login-screen" class="min-h-screen flex items-center justify-center">
+        <div class="bg-white p-8 rounded-2xl shadow-xl w-96 fade-in">
+            <img id="school-logo-login" src="" class="w-20 h-20 mx-auto mb-4 rounded-full object-cover hidden" alt="Logo">
+            <h1 class="text-2xl font-bold text-center mb-2 text-theme" id="school-name-login">ระบบเช็คชื่อนักเรียน</h1>
+            <p class="text-center text-gray-500 mb-6">กรุณาเข้าสู่ระบบ</p>
+            <input type="text" id="username" class="w-full p-3 mb-4 border rounded-lg focus:ring-2 focus:ring-theme" placeholder="ชื่อผู้ใช้">
+            <input type="password" id="password" class="w-full p-3 mb-6 border rounded-lg focus:ring-2 focus:ring-theme" placeholder="รหัสผ่าน">
+            <button onclick="login()" class="w-full bg-theme text-white p-3 rounded-lg font-bold hover:opacity-90 transition">เข้าสู่ระบบ</button>
+        </div>
+    </div>
+
+    <!-- Main Dashboard -->
+    <div id="dashboard-screen" class="hidden min-h-screen">
+        <!-- Navbar -->
+        <nav class="bg-theme shadow-lg">
+            <div class="max-w-7xl mx-auto px-4 py-3 flex justify-between items-center">
+                <div class="flex items-center space-x-3">
+                    <img id="school-logo-nav" src="" class="w-10 h-10 rounded-full hidden" alt="Logo">
+                    <span class="text-white font-bold text-lg" id="school-name-nav">ระบบเช็คชื่อ</span>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <span class="text-white" id="user-display-name">ยินดีต้อนรับ</span>
+                    <button onclick="logout()" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium">ออกจากระบบ</button>
+                </div>
+            </div>
+        </nav>
+
+        <div class="max-w-7xl mx-auto mt-6 px-4 grid grid-cols-1 md:grid-cols-3 gap-6">
+            <!-- Card 1: ครูประจำชั้น -->
+            <div class="bg-white p-6 rounded-2xl shadow-md card-hover cursor-pointer" onclick="openHomeroomAttendance()">
+                <div class="bg-blue-100 text-blue-600 w-12 h-12 rounded-full flex items-center justify-center mb-4 text-2xl">👥</div>
+                <h3 class="font-bold text-lg">เช็คชื่อเข้าแถว</h3>
+                <p class="text-gray-500 text-sm">สำหรับครูประจำชั้น (รายวัน)</p>
+            </div>
+            
+            <!-- Card 2: ครูประจำวิชา -->
+            <div class="bg-white p-6 rounded-2xl shadow-md card-hover cursor-pointer" onclick="openSchedule()">
+                <div class="bg-green-100 text-green-600 w-12 h-12 rounded-full flex items-center justify-center mb-4 text-2xl">📅</div>
+                <h3 class="font-bold text-lg">เช็คชื่อเข้าห้องเรียน</h3>
+                <p class="text-gray-500 text-sm">ตามตารางสอนของคุณครู</p>
+            </div>
+
+            <!-- Card 3: รายงาน (Admin/ครู) -->
+            <div class="bg-white p-6 rounded-2xl shadow-md card-hover cursor-pointer" onclick="openReports()">
+                <div class="bg-purple-100 text-purple-600 w-12 h-12 rounded-full flex items-center justify-center mb-4 text-2xl">📊</div>
+                <h3 class="font-bold text-lg">รายงานสรุป / พิมพ์ PDF</h3>
+                <p class="text-gray-500 text-sm">ส่งผู้บริหาร</p>
+            </div>
+
+            <!-- Card 4: ตั้งค่า (Admin Only) -->
+            <div id="admin-settings-card" class="bg-white p-6 rounded-2xl shadow-md card-hover cursor-pointer hidden" onclick="openSettings()">
+                <div class="bg-yellow-100 text-yellow-600 w-12 h-12 rounded-full flex items-center justify-center mb-4 text-2xl">⚙️</div>
+                <h3 class="font-bold text-lg">ตั้งค่าระบบ</h3>
+                <p class="text-gray-500 text-sm">เปลี่ยนโลโก้, สี, ข้อมูลโรงเรียน</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'https://script.google.com/macros/s/AKfycbxt219XkAStAuw0JuloeEssUcO5-10yYuP0AIen7iUxI0tZo7aY8Hp6F4QElfdFxMfFMg/exec';
+        let currentUser = null;
+        let appSettings = null;
+
+        // Init App
+        window.onload = async () => {
+            appSettings = await fetchApi('getSettings', {});
+            if(appSettings.success) {
+                applyTheme(appSettings);
+            }
+        };
+
+        function applyTheme(settings) {
+            document.documentElement.style.setProperty('--theme-color', settings.theme_color || '#4f46e5');
+            document.getElementById('school-name-login').innerText = settings.school_name || 'ระบบเช็คชื่อนักเรียน';
+            document.getElementById('school-name-nav').innerText = settings.school_name || 'ระบบเช็คชื่อ';
+            if(settings.logo_url) {
+                document.getElementById('school-logo-login').src = settings.logo_url;
+                document.getElementById('school-logo-nav').src = settings.logo_url;
+                document.getElementById('school-logo-login').classList.remove('hidden');
+                document.getElementById('school-logo-nav').classList.remove('hidden');
+            }
+        }
+
+        async function fetchApi(action, payload) {
+            try {
+                const res = await fetch(API_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({ action, ...payload })
+                });
+                return await res.json();
+            } catch (e) {
+                Swal.fire('Error', e.toString(), 'error');
+            }
+        }
+
+        async function login() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            
+            Swal.fire({ title: 'กำลังเข้าสู่ระบบ...', didOpen: () => Swal.showLoading() });
+            const res = await fetchApi('login', { username, password });
+            
+            if(res.success) {
+                currentUser = res.user;
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('dashboard-screen').classList.remove('hidden');
+                document.getElementById('user-display-name').innerText = `ยินดีต้อนรับ ${currentUser.name}`;
+                
+                if(currentUser.role === 'admin') {
+                    document.getElementById('admin-settings-card').classList.remove('hidden');
+                }
+                Swal.close();
+            } else {
+                Swal.fire('เข้าสู่ระบบล้มเหลว', res.message, 'error');
+            }
+        }
+
+        function logout() {
+            Swal.fire({
+                title: 'ต้องการออกจากระบบหรือไม่?',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'ใช่, ออกจากระบบ',
+                cancelButtonText: 'ยกเลิก'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    currentUser = null;
+                    location.reload();
+                }
+            });
+        }
+
+        // Camera and Upload Profile Picture Example
+        async function takePhoto() {
+            const { value: file } = await Swal.fire({
+                title: 'เลือกรูปภาพโปรไฟล์',
+                input: 'file',
+                inputAttributes: { 'accept': 'image/*', 'capture': 'camera' },
+                showCancelButton: true
+            });
+
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = async (e) => {
+                    Swal.fire({ title: 'กำลังอัปโหลด...', didOpen: () => Swal.showLoading() });
+                    const res = await fetchApi('uploadImage', { 
+                        base64: e.target.result, 
+                        fileName: `profile_${currentUser.id}.jpg`,
+                        folder: 'Profiles'
+                    });
+                    if(res.success) {
+                        Swal.fire('สำเร็จ!', 'อัปโหลดรูปภาพแล้ว', 'success');
+                        // Update DB logic here...
+                    }
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        // Report Export Example (Frontend to PDF)
+        async function exportToPDF() {
+            Swal.fire('กำลังสร้างไฟล์ PDF...', '', 'info');
+            const element = document.getElementById('report-content'); // สมมติว่ามี div นี้
+            const canvas = await html2canvas(element);
+            const link = document.createElement('a');
+            link.download = 'รายงานการเช็คชื่อ.pdf';
+            link.href = canvas.toDataURL();
+            link.click();
+        }
+    </script>
+</body>
+</html>
